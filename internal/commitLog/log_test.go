@@ -6,14 +6,27 @@ import (
 	"testing"
 )
 
+func newTestLog(t *testing.T) (*Log, string) {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), "test.log")
+
+	l, err := NewLog(path)
+	if err != nil {
+		t.Fatalf("NewLog(%q): %v", path, err)
+	}
+
+	t.Cleanup(func() {
+		l.Close()
+	})
+
+	return l, path
+}
+
 func TestAppendRead(t *testing.T) {
 	// make tempDir
-	tempDir := t.TempDir()
 
-	log, err := NewLog(filepath.Join(tempDir, "test"))
-	if err != nil {
-		t.Fatalf("could not open the file: %v", err)
-	}
+	log, _ := newTestLog(t)
 
 	records := [][]byte{
 		[]byte("hello"),
@@ -41,58 +54,36 @@ func TestAppendRead(t *testing.T) {
 		}
 	}
 
-	if err := log.Close(); err != nil {
-		t.Fatalf("could not close the file: %v", err)
-	}
-
 }
 
 func TestReadOutOfRange(t *testing.T) {
 
-	tempDir := t.TempDir()
-
-	log, err := NewLog(filepath.Join(tempDir, "test"))
-	if err != nil {
-		t.Fatalf("could not open the file: %v", err)
-	}
+	log, _ := newTestLog(t)
 
 	//invalid read
 	bigInt := 10000000000
-	_, err = log.Read(uint(bigInt))
+	_, err := log.Read(uint(bigInt))
 	if err == nil {
 		t.Fatalf("Read(%d) did not return error", bigInt)
 	}
 
-	if err := log.Close(); err != nil {
-		t.Fatalf("could not close the file: %v", err)
-	}
 }
 
 func TestAppendTooLarge(t *testing.T) {
-	//massive byte slice
-	tempDir := t.TempDir()
 
-	log, err := NewLog(filepath.Join(tempDir, "turing"))
-	if err != nil {
-		t.Fatalf("could not open the file: %v", err)
-	}
+	log, _ := newTestLog(t)
+
 	bigByte := make([]byte, 10000000)
-	_, err = log.Append(bigByte)
+	_, err := log.Append(bigByte)
 	if err == nil {
 		t.Fatal("Append(%w) did not return error", bigByte)
-	}
-	if err := log.Close(); err != nil {
-		t.Fatalf("could not close the file: %v", err)
 	}
 }
 
 func TestAppendAndModify(t *testing.T) {
-	tempDir := t.TempDir()
 
-	log, err := NewLog(filepath.Join(tempDir, "test"))
-	if err != nil {
-		t.Fatalf("could not open the file: %v", err)
-	}
+	log, _ := newTestLog(t)
+
 	// append and modify records
 	offset, _ := log.Append([]byte("ada"))
 	buf, _ := log.Read(uint(offset))
@@ -104,18 +95,11 @@ func TestAppendAndModify(t *testing.T) {
 	if !bytes.Equal(changedBuffer, []byte("ada")) {
 		t.Fatal("Log got modified directly. Original: hello, changed: %w ", string(changedBuffer))
 	}
-	if err := log.Close(); err != nil {
-		t.Fatalf("could not close the file: %v", err)
-	}
 }
 
 func TestReopen(t *testing.T) {
-	tempDir := t.TempDir()
 
-	log, err := NewLog(filepath.Join(tempDir, "test"))
-	if err != nil {
-		t.Fatalf("could not open the file: %v", err)
-	}
+	log, _ := newTestLog(t)
 
 	log.Append([]byte("ada"))
 	log.Append([]byte("babbage"))
@@ -154,7 +138,4 @@ func TestReopen(t *testing.T) {
 	if ofs != 3 {
 		t.Fatalf("offsets dont match")
 	}
-
-	log.Close()
-
 }
