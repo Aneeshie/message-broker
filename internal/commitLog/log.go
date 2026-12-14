@@ -23,11 +23,6 @@ func NewLog(filePath string) (*Log, error) {
 		return nil, err
 	}
 
-	fi, err := file.Stat()
-	if err != nil {
-		return nil, err
-	}
-
 	var index []uint
 
 	pos := uint(0)
@@ -47,9 +42,13 @@ func NewLog(filePath string) (*Log, error) {
 		pos += uint(len(lengthBuf) + int(length))
 	}
 
+	if err := file.Truncate(int64(pos)); err != nil {
+		return nil, err
+	}
+
 	return &Log{
 		file:  file,
-		size:  uint(fi.Size()),
+		size:  pos,
 		index: index,
 	}, nil
 }
