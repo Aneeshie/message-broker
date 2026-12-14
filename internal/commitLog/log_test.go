@@ -99,7 +99,7 @@ func TestAppendAndModify(t *testing.T) {
 
 func TestReopen(t *testing.T) {
 
-	log, _ := newTestLog(t)
+	log, path := newTestLog(t)
 
 	log.Append([]byte("ada"))
 	log.Append([]byte("babbage"))
@@ -117,7 +117,7 @@ func TestReopen(t *testing.T) {
 
 	log.Close()
 
-	log, err = NewLog(filepath.Join(tempDir, "test"))
+	log, err := NewLog(path)
 	if err != nil {
 		t.Fatalf("could not open the file: %v", err)
 	}
