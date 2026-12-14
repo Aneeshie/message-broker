@@ -2,20 +2,56 @@
 package commitlog
 
 import (
-	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
+	"io"
+	"os"
 )
 
 const MaxRecordSize = 1 * 1024 * 1024
 
 type Log struct {
-	buf   []byte
+	file  *os.File
+	size  uint
 	index []uint
 }
 
-func NewLog() {
+func NewLog(filePath string) (*Log, error) {
+	file, err := os.OpenFile(filePath, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0644)
+	if err != nil {
+		return nil, err
+	}
 
+	fi, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+
+	var index []uint
+
+	pos := uint(0)
+	for {
+		// read the 4 bytes at pos
+		lengthBuf := make([]byte, 4)
+		_, err = file.ReadAt(lengthBuf, int64(pos))
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return nil, err
+		}
+
+		length := binary.BigEndian.Uint32(lengthBuf)
+		index = append(index, pos)
+		pos += uint(len(lengthBuf) + int(length))
+	}
+
+	return &Log{
+		file:  file,
+		size:  uint(fi.Size()),
+		index: index,
+	}, nil
 }
 
 func (r *Log) Append(b []byte) (uint, error) {
@@ -31,11 +67,19 @@ func (r *Log) Append(b []byte) (uint, error) {
 	binary.BigEndian.PutUint32(lengthBuf, length)
 
 	// get the byte position
-	bytePosition := uint(len(r.buf))
+	bytePosition := r.size
 
 	// append to lengthBuf and payload(b). [length][payload]
-	r.buf = append(r.buf, lengthBuf...)
-	r.buf = append(r.buf, b...)
+	var buf []byte
+	buf = append(buf, lengthBuf...)
+	buf = append(buf, b...)
+
+	_, err := r.file.Write(buf)
+	if err != nil {
+		return 0, fmt.Errorf("could not write to file: %v", err)
+	}
+
+	r.size += uint(len(lengthBuf) + len(b))
 
 	r.index = append(r.index, bytePosition)
 
@@ -47,12 +91,28 @@ func (r *Log) Read(offset uint) ([]byte, error) {
 		return nil, fmt.Errorf("invalid offset")
 	}
 
+	lengthBuf := make([]byte, 4)
+
 	bytePosition := r.index[offset]
 
-	lengthBuf := r.buf[bytePosition : bytePosition+4]
+	// handle errors later
+	_, err := r.file.ReadAt(lengthBuf, int64(bytePosition))
+	if err != nil {
+		return nil, fmt.Errorf("could not read file: %w", err)
+	}
+
 	length := binary.BigEndian.Uint32(lengthBuf)
 
-	payload := r.buf[bytePosition+4 : bytePosition+uint(length)+4]
+	payload := make([]byte, int(length))
 
-	return bytes.Clone(payload), nil
+	_, err = r.file.ReadAt(payload, int64(bytePosition+4))
+	if err != nil {
+		return nil, fmt.Errorf("could not read file")
+	}
+
+	return payload, nil
+}
+
+func (r *Log) Close() error {
+	return r.file.Close()
 }
