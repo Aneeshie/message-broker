@@ -2,6 +2,8 @@ package commitlog
 
 import (
 	"bytes"
+	"encoding/binary"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -53,24 +55,20 @@ func TestAppendRead(t *testing.T) {
 			t.Errorf("Read(%d) = %q, want %q", i, got, want)
 		}
 	}
-
 }
 
 func TestReadOutOfRange(t *testing.T) {
-
 	log, _ := newTestLog(t)
 
-	//invalid read
+	// invalid read
 	bigInt := 10000000000
 	_, err := log.Read(uint(bigInt))
 	if err == nil {
 		t.Fatalf("Read(%d) did not return error", bigInt)
 	}
-
 }
 
 func TestAppendTooLarge(t *testing.T) {
-
 	log, _ := newTestLog(t)
 
 	bigByte := make([]byte, 10000000)
@@ -81,7 +79,6 @@ func TestAppendTooLarge(t *testing.T) {
 }
 
 func TestAppendAndModify(t *testing.T) {
-
 	log, _ := newTestLog(t)
 
 	// append and modify records
@@ -98,7 +95,6 @@ func TestAppendAndModify(t *testing.T) {
 }
 
 func TestReopen(t *testing.T) {
-
 	log, path := newTestLog(t)
 
 	log.Append([]byte("ada"))
@@ -138,4 +134,100 @@ func TestReopen(t *testing.T) {
 	if ofs != 3 {
 		t.Fatalf("offsets dont match")
 	}
+}
+
+func TestJunkWrites(t *testing.T) {
+	tests := []struct {
+		name string
+		junk []byte
+	}{
+		{name: "torn header", junk: []byte("12")},
+		{name: "torn payload", junk: tornPayload()},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			l, path := newTestLog(t)
+			records := [][]byte{[]byte("hello"), []byte("hi")}
+			for _, rec := range records {
+				if _, err := l.Append(rec); err != nil {
+					t.Fatalf("append error: %v", err)
+				}
+			}
+			l.Close()
+
+			// total file size 4 + 5 + 4 + 2
+			wantSize := int64(15)
+
+			//simulate crash
+			f, err := os.OpenFile(path, os.O_APPEND|os.O_RDWR, 0644)
+			if err != nil {
+				t.Fatalf("open: %v", err)
+			}
+
+			// Write junk
+			if _, err := f.Write(tc.junk); err != nil {
+				t.Fatalf("Write error: %v", err)
+			}
+
+			l, err = NewLog(path)
+			if err != nil {
+				t.Fatalf("NewLog after junk: %v", err)
+			}
+
+			defer l.Close()
+
+			info, err := os.Stat(path)
+
+			if err != nil {
+				t.Fatalf("could not fetch stats: %v", err)
+			}
+
+			//Assert 1: junk is gone
+			if info.Size() != wantSize {
+				t.Fatalf("want: %d, got %d", wantSize, info.Size())
+			}
+
+			//Assert 2: good records still read back
+			for i := range records {
+				payload, err := l.Read(uint(i))
+				if err != nil {
+					t.Fatalf("Read error: %v", err)
+				}
+
+				if !bytes.Equal(payload, records[i]) {
+					t.Fatalf("records do not match: %v", err)
+				}
+			}
+
+			//Assert 3: next append gets next offset and reads back fine
+			offset, err := l.Append([]byte("new"))
+
+			if err != nil {
+				t.Fatalf("append error: %v", err)
+			}
+
+			if offset != uint(len(records)) {
+				t.Fatal("corrupted index")
+			}
+
+			payload, err := l.Read(offset)
+			if err != nil {
+				t.Fatalf("could not read payload: %v", err)
+			}
+
+			if !bytes.Equal(payload, []byte("new")) {
+				t.Fatalf("wanted %s, got %s", "new", string(payload))
+			}
+
+			f.Close()
+		})
+	}
+
+}
+
+func tornPayload() []byte {
+	b := binary.BigEndian.AppendUint32(nil, 4)
+	b = append(b, 2)
+	return b
 }
