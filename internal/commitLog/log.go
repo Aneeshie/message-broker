@@ -125,6 +125,20 @@ func (r *Log) Read(offset uint) ([]byte, error) {
 	return payload, nil
 }
 
+func (r *Log) Sync() error {
+	return r.file.Sync()
+}
+
 func (r *Log) Close() error {
-	return r.file.Close()
+	var syncErr, closeErr error
+
+	if err := r.file.Sync(); err != nil {
+		syncErr = fmt.Errorf("sync log: %w", err)
+	}
+
+	if err := r.file.Close(); err != nil {
+		closeErr = fmt.Errorf("close log: %w", err)
+	}
+
+	return errors.Join(syncErr, closeErr)
 }
