@@ -25,6 +25,13 @@ func NewLog(filePath string) (*Log, error) {
 
 	var index []uint
 
+	fi, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+
+	fileSize := fi.Size()
+
 	pos := uint(0)
 	for {
 		// read the 4 bytes at pos
@@ -34,12 +41,18 @@ func NewLog(filePath string) (*Log, error) {
 			if errors.Is(err, io.EOF) {
 				break
 			}
+
 			return nil, err
 		}
 
 		length := binary.BigEndian.Uint32(lengthBuf)
+
+		if pos+uint(length)+4 > uint(fileSize) {
+			break
+		}
 		index = append(index, pos)
 		pos += uint(len(lengthBuf) + int(length))
+
 	}
 
 	if err := file.Truncate(int64(pos)); err != nil {
