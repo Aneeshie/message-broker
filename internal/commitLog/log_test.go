@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func newTestLog(t *testing.T) (*Log, string) {
+func newTestLog(t testing.TB) (*Log, string) {
 	t.Helper()
 
 	path := filepath.Join(t.TempDir(), "test.log")
@@ -230,4 +230,35 @@ func tornPayload() []byte {
 	b := binary.BigEndian.AppendUint32(nil, 4)
 	b = append(b, 2)
 	return b
+}
+
+func BenchmarkAppend(b *testing.B) {
+	l, _ := newTestLog(b)
+	payload := []byte("some long entry to append\n")
+
+	for b.Loop() {
+		if _, err := l.Append(payload); err != nil {
+			b.Fatal(err)
+		}
+	}
+
+	l.Close()
+
+}
+
+func BenchmarkAppendSync(b *testing.B) {
+	l, _ := newTestLog(b)
+	payload := []byte("some long entry to append\n")
+
+	for b.Loop() {
+		if _, err := l.Append(payload); err != nil {
+			b.Fatal(err)
+		}
+
+		if err := l.file.Sync(); err != nil {
+			b.Fatal(err)
+		}
+	}
+
+	l.Close()
 }
