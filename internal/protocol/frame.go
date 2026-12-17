@@ -2,6 +2,7 @@
 package protocol
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -53,3 +54,43 @@ func ReadFrame(r io.Reader) ([]byte, error) {
 
 	return payload, nil
 }
+
+func EncodeResponse(code uint16, offset uint64) []byte {
+	buf := make([]byte, 0, 10)	
+
+	codeBuf := make([]byte, 2)
+	binary.BigEndian.PutUint16(codeBuf, code)
+
+	offsetBuf := make([]byte, 8)	
+	binary.BigEndian.PutUint64(offsetBuf, offset)
+
+	buf = append(buf, codeBuf...)
+	buf = append(buf, offsetBuf...)
+
+	return buf
+}
+
+func DecodeResponse(b []byte) (uint16, uint64, error) {
+	reader:= bytes.NewReader(b)	
+
+
+	codeBuf := make([]byte, 2)
+	if _, err := io.ReadFull(reader, codeBuf); err != nil {
+		return 0,0,fmt.Errorf("could not get the code")
+	}
+
+	code := binary.BigEndian.Uint16(codeBuf)
+
+	offsetbuf := make([]byte, 8)
+	if _, err := io.ReadFull(reader, offsetbuf); err != nil {
+		return 0,0,fmt.Errorf("could not get the offset")
+	}
+
+	offset := binary.BigEndian.Uint64(offsetbuf)
+
+	return code, offset, nil
+}
+
+
+
+
