@@ -1,43 +1,29 @@
 package main
 
 import (
-	"errors"
-	"fmt"
-	"io"
 	"log"
 	"net"
 
-	"github.com/Aneeshie/message-broker/internal/protocol"
+	commitlog "github.com/Aneeshie/message-broker/internal/commitLog"
+	"github.com/Aneeshie/message-broker/internal/server"
 )
 
 func main() {
-	ln, err := net.Listen("tcp", ":6969")
+	ln, err := net.Listen("tcp", ":6969") 
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	for {
-		conn, err := ln.Accept()
-		if err != nil {
-			fmt.Printf("connection error: %v\n", err)
-			continue
-		}
+	lg, err := commitlog.NewLog("./log.txt")
+	if err != nil {
+		log.Fatal(err)	
+	}
+	
+	srv := server.NewServer(lg)
 
-		go handleConn(conn)
+	if err := srv.Serve(ln); err != nil {
+		log.Fatal(err)
 	}
 }
 
-func handleConn(conn net.Conn) {
-	for {
-		payload, err := protocol.ReadFrame(conn)
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				return
-			}
-			fmt.Println(err)
-			return
-		}
 
-		fmt.Println(string(payload))
-	}
-}
