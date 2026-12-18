@@ -10,6 +10,13 @@ import (
 
 const MaxPayloadSize = 1 * 1024 * 1024
 
+const RequestProduce byte = 1
+const RequestFetch byte = 2
+
+const SuccessCode uint16 = 0
+const ErrorCode uint16 = 1
+const OffsetOutOfRange uint16 = 2
+
 // WriteFrame converts the payload into a frame of format [length][payload] and writes into the connection
 func WriteFrame(w io.Writer, payload []byte) error {
 	lengthBuf := make([]byte, 4)
@@ -88,4 +95,37 @@ func DecodeResponse(b []byte) (uint16, uint64, error) {
 	offset := binary.BigEndian.Uint64(offsetbuf)
 
 	return code, offset, nil
+}
+
+// EncodeFetchReponse will formats it to [code][record]  (record and payload are the same thing)
+func EncodeFetchReponse(code uint16, record []byte) []byte {
+	buf := make([]byte, 0, 2+len(record))
+	// convert to bigEndian
+	codeBuf := make([]byte, 2)
+	binary.BigEndian.PutUint16(codeBuf, code)
+
+	buf = append(buf, codeBuf...)
+	buf = append(buf, record...)
+
+	return buf
+}
+
+// DecodeFetchResponse will decode b into code, payload, error
+func DecodeFetchResponse(b []byte) (uint16, []byte, error) {
+	if len(b) < 2 {
+		return 0, nil, fmt.Errorf("Malformed payload")
+	}
+
+	reader := bytes.NewReader(b)
+
+	codeBuf := make([]byte, 2)
+	if _, err := io.ReadFull(reader, codeBuf); err != nil {
+		return 0, nil, fmt.Errorf("could not get the code: %v", err)
+	}
+
+	code := binary.BigEndian.Uint16(codeBuf)
+
+	payload := b[2:]
+
+	return code, payload, nil
 }
