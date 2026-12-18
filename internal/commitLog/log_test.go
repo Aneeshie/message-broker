@@ -3,8 +3,10 @@ package commitlog
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -230,6 +232,51 @@ func tornPayload() []byte {
 	b := binary.BigEndian.AppendUint32(nil, 4)
 	b = append(b, 2)
 	return b
+}
+
+func TestConcurrentAppends(t *testing.T) {
+	l, _ := newTestLog(t)
+
+	defer l.Close()
+
+	const n = 100
+	offsets := make([]uint, n)
+	
+	var wg sync.WaitGroup
+
+	for i := range n {
+		wg.Go(func() {
+			off, err := l.Append(fmt.Appendf(nil, "record-%d", i))
+			if err != nil {
+				t.Errorf("Append: %v", err)
+				return
+			}
+			offsets[i] = off
+		})
+	}
+
+	wg.Wait()
+
+	seen := make(map[uint]bool)
+
+	for i, off := range offsets {
+		_, ok := seen[off] 
+		if ok {
+			t.Errorf("Duplicate: %d", off)
+			return
+		}
+		seen[off] = true
+
+
+		payload, err := l.Read(off)
+		if err != nil {
+			t.Fatalf("read error: %v", err)
+		}
+
+		if !bytes.Equal(payload, fmt.Appendf(nil, "record-%d", i)) {
+			t.Fatalf("Records dont match")
+		}
+	}
 }
 
 func BenchmarkAppend(b *testing.B) {
