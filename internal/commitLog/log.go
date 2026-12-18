@@ -17,7 +17,7 @@ type Log struct {
 	size  uint
 	index []uint
 
-	mu *sync.Mutex
+	mu *sync.RWMutex
 }
 
 func NewLog(filePath string) (*Log, error) {
@@ -66,7 +66,7 @@ func NewLog(filePath string) (*Log, error) {
 		file:  file,
 		size:  pos,
 		index: index,
-		mu: &sync.Mutex{},
+		mu:    &sync.RWMutex{},
 	}, nil
 }
 
@@ -107,13 +107,18 @@ func (r *Log) Append(b []byte) (uint, error) {
 }
 
 func (r *Log) Read(offset uint) ([]byte, error) {
+	r.mu.RLock()
 	if offset >= uint(len(r.index)) {
+		r.mu.RUnlock()
 		return nil, fmt.Errorf("invalid offset")
 	}
+	r.mu.RUnlock()
 
 	lengthBuf := make([]byte, 4)
 
+	r.mu.RLock()
 	bytePosition := r.index[offset]
+	r.mu.RUnlock()
 
 	// handle errors later
 	_, err := r.file.ReadAt(lengthBuf, int64(bytePosition))
