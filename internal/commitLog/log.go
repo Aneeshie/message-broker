@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sync"
 )
 
 const MaxRecordSize = 1 * 1024 * 1024
@@ -15,6 +16,8 @@ type Log struct {
 	file  *os.File
 	size  uint
 	index []uint
+
+	mu *sync.Mutex
 }
 
 func NewLog(filePath string) (*Log, error) {
@@ -63,6 +66,7 @@ func NewLog(filePath string) (*Log, error) {
 		file:  file,
 		size:  pos,
 		index: index,
+		mu: &sync.Mutex{},
 	}, nil
 }
 
@@ -79,6 +83,10 @@ func (r *Log) Append(b []byte) (uint, error) {
 	binary.BigEndian.PutUint32(lengthBuf, length)
 
 	// get the byte position
+	r.mu.Lock()
+
+	defer r.mu.Unlock()
+
 	bytePosition := r.size
 
 	// append to lengthBuf and payload(b). [length][payload]
