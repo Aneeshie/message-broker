@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -44,23 +45,67 @@ func (s *Server) HandleConn(conn net.Conn) {
 			return
 		}
 
-		// Append to the log file
-		// TODO: add success and error statuses instead of hardcoding
-		fmt.Printf("received payload: %s\n", string(payload))
-		offset, err := s.log.Append(payload)
-
-		if err != nil {
-			fmt.Println(err)
-			errBuf := protocol.EncodeResponse(0, 0)
+		if len(payload) <= 1 {
+			errBuf := protocol.EncodeResponse(protocol.ErrorCode, 0)
 			protocol.WriteFrame(conn, errBuf)
 			return
 		}
 
-		fmt.Println("sending success response...")
-		successBuf := protocol.EncodeResponse(1, uint64(offset))
-		if err := protocol.WriteFrame(conn, successBuf); err != nil {
-			return
+		switch typ := payload[0]; typ {
+		case protocol.RequestProduce:
+			s.appendLog(payload[1:], conn)
+
+		case protocol.RequestFetch:
+			if len(payload[1:]) == 8 {
+				s.fetchLog(binary.BigEndian.Uint64(payload[1:]), conn)
+			} else {
+				errBuf := protocol.EncodeFetchReponse(protocol.ErrorCode, []byte("invalid offset"))
+				if err := protocol.WriteFrame(conn, errBuf); err != nil {
+					return
+				}
+			}
+
+		default:
+			fmt.Println("unknown request")
+			errBuf := protocol.EncodeResponse(protocol.ErrorCode, 0)
+			protocol.WriteFrame(conn, errBuf)
 		}
 	}
+}
 
+func (s *Server) appendLog(payload []byte, conn net.Conn) {
+	offset, err := s.log.Append(payload)
+	if err != nil {
+		fmt.Println(err)
+		errBuf := protocol.EncodeResponse(protocol.ErrorCode, 0)
+		protocol.WriteFrame(conn, errBuf)
+		return
+	}
+	fmt.Println("sending success response...")
+	successBuf := protocol.EncodeResponse(protocol.SuccessCode, uint64(offset))
+	if err := protocol.WriteFrame(conn, successBuf); err != nil {
+		return
+	}
+}
+
+func (s *Server) fetchLog(offset uint64, conn net.Conn) {
+	payload, err := s.log.Read(uint(offset))
+	if err != nil {
+		fmt.Println(err)
+		var errBuf []byte
+		if errors.Is(err, commitlog.ErrOffsetOutOfRange) {
+			errBuf = protocol.EncodeFetchReponse(protocol.OffsetOutOfRange, []byte("offset out of range"))
+		} else {
+			errBuf = protocol.EncodeFetchReponse(protocol.ErrorCode, []byte("Fetch error"))
+		}
+		protocol.WriteFrame(conn, errBuf)
+		return
+	}
+
+	responseBuf := protocol.EncodeFetchReponse(protocol.SuccessCode, payload)
+
+	if err := protocol.WriteFrame(conn, responseBuf); err != nil {
+		fmt.Println(err)
+		return
+	}
 }
