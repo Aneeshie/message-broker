@@ -241,7 +241,7 @@ func TestConcurrentAppends(t *testing.T) {
 
 	const n = 100
 	offsets := make([]uint, n)
-	
+
 	var wg sync.WaitGroup
 
 	for i := range n {
@@ -260,13 +260,12 @@ func TestConcurrentAppends(t *testing.T) {
 	seen := make(map[uint]bool)
 
 	for i, off := range offsets {
-		_, ok := seen[off] 
+		_, ok := seen[off]
 		if ok {
 			t.Errorf("Duplicate: %d", off)
 			return
 		}
 		seen[off] = true
-
 
 		payload, err := l.Read(off)
 		if err != nil {
@@ -277,6 +276,42 @@ func TestConcurrentAppends(t *testing.T) {
 			t.Fatalf("Records dont match")
 		}
 	}
+}
+
+func TestConcurrentAppendAndRead(t *testing.T) {
+	l, _ := newTestLog(t)
+
+	//Offset 0 must exist before the readers start.
+	want := []byte("first")
+	if _, err := l.Append(want); err != nil {
+		t.Fatalf("Append: %v", err)
+	}
+
+	var wg sync.WaitGroup
+
+	for i := range 50 {
+		// a writer
+		wg.Go(func() {
+			if _, err := l.Append(fmt.Appendf(nil, "record-%d", i)); err != nil {
+				t.Errorf("Append: %v", err)
+				return
+			}
+		})
+
+		// a reader
+		wg.Go(func() {
+			payload, err := l.Read(0)
+			if err != nil {
+				t.Errorf("Read: %v", err)
+			}
+
+			if !bytes.Equal(payload, want) {
+				t.Errorf("payload %s does not match want %s", string(payload), string(want))
+			}
+		})
+	}
+
+	wg.Wait()
 }
 
 func BenchmarkAppend(b *testing.B) {
