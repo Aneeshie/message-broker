@@ -9,21 +9,19 @@ import (
 )
 
 func main() {
-	ln, err := net.Listen("tcp", ":6969") 
+	ln, err := net.Listen("tcp", ":6767")
 	if err != nil {
 		log.Fatal(err)
 	}
 
 	lg, err := commitlog.NewLog("./log.txt")
 	if err != nil {
-		log.Fatal(err)	
+		log.Fatal(err)
 	}
-	
+
 	srv := server.NewServer(lg)
 
 	if err := srv.Serve(ln); err != nil {
 		log.Fatal(err)
 	}
 }
-
-

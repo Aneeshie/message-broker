@@ -17,11 +17,11 @@ func main() {
 	}
 
 	defer conn.Close()
-	
+
 	scanner := bufio.NewScanner(os.Stdin)
 	for scanner.Scan() {
 		msg := scanner.Bytes()
-		
+
 		//send message to server
 		if err := protocol.WriteFrame(conn, msg); err != nil {
 			log.Fatal(err)
@@ -42,10 +42,10 @@ func main() {
 			fmt.Printf("stored at offset: %d", offset)
 		}
 
-		if code == 0  {
+		if code == 0 {
 			fmt.Println("code is 0")
 		}
-	
+
 	}
 	if err := scanner.Err(); err != nil {
 		log.Fatal(err)
