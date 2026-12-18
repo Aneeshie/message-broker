@@ -12,6 +12,8 @@ import (
 
 const MaxRecordSize = 1 * 1024 * 1024
 
+var ErrOffsetOutOfRange error = errors.New("ffset out of range")
+
 type Log struct {
 	file  *os.File
 	size  uint
@@ -110,7 +112,7 @@ func (r *Log) Read(offset uint) ([]byte, error) {
 	r.mu.RLock()
 	if offset >= uint(len(r.index)) {
 		r.mu.RUnlock()
-		return nil, fmt.Errorf("invalid offset")
+		return nil, ErrOffsetOutOfRange
 	}
 	r.mu.RUnlock()
 
